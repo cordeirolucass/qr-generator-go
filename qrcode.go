@@ -8,6 +8,13 @@ import (
 var a [21][21]int
 var reserved [21][21]bool
 
+const (
+	ecL = 1
+	ecM = 0
+	ecQ = 3
+	ecH = 2
+)
+
 var masks = []func(int, int) bool{
 	mask0,
 	mask1,
@@ -319,7 +326,67 @@ func qrZigzag(matrix *[21][21]int) iter.Seq[*int] {
 	}
 }
 
-//func zigzagPattern(size int, encodedStr string) { }
+func reserveFormatInfo(size int) {
+	for j := 0; j <= 8; j++ {
+		reserved[8][j] = true
+	}
+	for i := 0; i < 8; i++ {
+		reserved[i][8] = true
+	}
+	for j := size - 8; j <= size-1; j++ {
+		reserved[8][j] = true
+	}
+	for i := size - 7; i <= size-1; i++ {
+		reserved[i][8] = true
+	}
+}
+
+func formatInfoBCH(data int) int {
+	shifted := data << 10
+	highestIndex := 0
+	temp := shifted
+	polynomialGenerator := 0b10100110111
+	for temp > 1 {
+		temp >>= 1
+		highestIndex++
+	}
+	for polynomialGenerator < (1 << highestIndex) {
+		polynomialGenerator <<= 1
+	}
+	shifted ^= polynomialGenerator
+	return shifted
+}
+
+func WriteFormatInfo(ecLevel int, maskIndex int, size int) {
+	data := (ecLevel << 3) | maskIndex
+	formatBits := formatInfoBCH(data)
+	formatBits ^= 0b101010000010010
+	for i := 0; i < 15; i++ {
+		bit := (formatBits >> i) & 1
+		if i < 7 {
+			if i == 6 {
+				a[7][8] = bit
+				a[8][size-i-1] = bit
+				continue
+			}
+			a[i][8] = bit
+			a[8][size-i-1] = bit
+		} else {
+			if i == 7 {
+				a[8][8] = bit
+				a[8][size-8] = bit
+				continue
+			}
+			if i == 8 {
+				a[8][7] = bit
+				a[size-15+i][8] = bit
+				continue
+			}
+			a[8][14-i] = bit
+			a[size-15+i][8] = bit
+		}
+	}
+}
 
 func finderPattern(r, c int) {
 	for i := 0; i < 7; i++ {
@@ -432,6 +499,7 @@ func main() {
 	drawSeparators(21)
 	timingPatterns()
 	darkModule(21)
+	reserveFormatInfo(21)
 
 	encoder("ATLETICO MINEIRO")
 	//zigzagPattern(21, encodedData)
@@ -453,6 +521,8 @@ func main() {
 
 	fmt.Printf("Best Mask: %d\nBest Score: %d\n", bestMask, bestScore)
 	applyMask(masks[bestMask])
+
+	WriteFormatInfo(ecM, bestMask, 21)
 
 	drawMatrix()
 }
