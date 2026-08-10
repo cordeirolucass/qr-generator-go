@@ -4,7 +4,7 @@ import (
 	"math"
 )
 
-var exponentTable = map[int]int{
+var EXPONENT_TABLE = map[int]int{
 	1: 0, 2: 1, 4: 2, 8: 3, 16: 4, 32: 5, 64: 6, 128: 7, 29: 8, 58: 9,
 	116: 10, 232: 11, 205: 12, 135: 13, 19: 14, 38: 15, 76: 16,
 	152: 17, 45: 18, 90: 19, 180: 20, 117: 21, 234: 22, 201: 23,
@@ -37,7 +37,7 @@ var exponentTable = map[int]int{
 	235: 235, 203: 236, 139: 237, 11: 238, 22: 239, 44: 240, 88: 241, 176: 242, 125: 243,
 	250: 244, 233: 245, 207: 246, 131: 247, 27: 248, 54: 249, 108: 250, 216: 251, 173: 252, 71: 253, 142: 254}
 
-var integerTable = map[int]int{
+var INTEGER_TABLE = map[int]int{
 	0: 1, 1: 2, 2: 4, 3: 8, 4: 16, 5: 32, 6: 64, 7: 128, 8: 29, 9: 58, 10: 116, 11: 232, 12: 205, 13: 135, 14: 19,
 	15: 38, 16: 76, 17: 152, 18: 45, 19: 90, 20: 180, 21: 117, 22: 234, 23: 201, 24: 143, 25: 3, 26: 6, 27: 12,
 	28: 24, 29: 48, 30: 96, 31: 192, 32: 157, 33: 39, 34: 78, 35: 156, 36: 37, 37: 74, 38: 148, 39: 53, 40: 106,
@@ -69,26 +69,28 @@ type polynomial struct {
 	terms []alphaTerm
 }
 
-type alphaTerm interface {
-	sum(alphaTerm) alphaTerm
-	getCoefficient() int
-}
-
 func (term alphaTerm) sum(other alphaTerm) alphaTerm {
 	if term.xExp != other.xExp {
 		panic("mismatch")
 	}
 
+	// convert both alpha terms to their integer values to add XOR them before converting back to exponent notation
+	term.alphaExp = EXPONENT_TABLE[INTEGER_TABLE[term.alphaExp]^INTEGER_TABLE[other.alphaExp]]
+
+	return term
+
 }
+
 func (term alphaTerm) mult(other alphaTerm) alphaTerm {
 
-	newxExp = term.xExp + other.xExp
+	newXExp := term.xExp + other.xExp
 	newAlphaExp := term.alphaExp + other.alphaExp
+
 	if newAlphaExp > 255 {
-		newAlphaExp = (newAlphaExp % 256) + math.Floor(newAlphaExp/256)
+		newAlphaExp = (newAlphaExp % 256) + int(math.Floor(float64(newAlphaExp)/256.0))
 	}
 	return alphaTerm{
-		xExp:     newxExp,
+		xExp:     newXExp,
 		alphaExp: newAlphaExp,
 	}
 }
@@ -99,23 +101,60 @@ func (poly polynomial) length() int {
 
 func (list polynomial) multiply(other polynomial) polynomial {
 	newPoly := polynomial{
-		terms: [list.length() * other.length()]alphaTerm{},
+		terms: make([]alphaTerm, 0, list.length()*other.length()),
 	}
-	termCount = 0
-	for _, value := range list {
-		for _, otherValue := range other {
-			newPoly.terms[termCount] = value.mult(otherValue)
-			termCount++
+
+	var prevTerm *alphaTerm = nil
+
+	for i, value := range other.terms {
+		for j, multValue := range list.terms {
+			if j == 0 && i == 0 {
+				newPoly.terms = append(newPoly.terms, value.mult(multValue))
+				continue
+			}
+
+			result := value.mult(multValue)
+			if prevTerm == nil {
+				prevTerm = &result
+				continue
+			}
+			prevTerm.sum(result)
+			newPoly.terms = append(newPoly.terms, *prevTerm)
+			prevTerm = nil
 		}
 	}
+
+	if prevTerm != nil {
+		newPoly.terms = append(newPoly.terms, *prevTerm)
+	}
+
+	return newPoly
 }
 
-func (poly polynomial) simplify() {
-	newList := make([]alphaTerm, len(poly.terms))
-	for i, term := range poly.terms {
-		if i == 0 {
-			continue
-		}
-		term
+func (list *polynomial) getCoefficients() []int {
+	result := make([]int, list.length())
+	for idx, value := range list.terms {
+		result[idx] = INTEGER_TABLE[value.alphaExp]
 	}
+
+	return result
+}
+
+func generatePolynomial(codewordCount int) polynomial {
+	n := 2
+
+	generatorMap := make(map[int]polynomial)
+	generatorMap[2] = polynomial{terms: []alphaTerm{{alphaExp: 0, xExp: 2}, {alphaExp: 25, xExp: 1}, {alphaExp: 1, xExp: 0}}}
+
+	for {
+		if n >= codewordCount {
+			break
+		}
+
+		generatorMap[n] = generatorMap[n-1].multiply(polynomial{terms: []alphaTerm{{alphaExp: 0, xExp: 1}, {alphaExp: n - 1, xExp: 0}}})
+		n += 1
+	}
+
+	return generatorMap[n]
+
 }
