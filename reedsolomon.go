@@ -99,6 +99,35 @@ func (poly polynomial) length() int {
 	return len(poly.terms)
 }
 
+func (list *polynomial) scale(scaleTerm alphaTerm) {
+	for idx, term := range list.terms {
+		list.terms[idx] = term.mult(scaleTerm)
+	}
+}
+
+func getErrorCodeCoefficients(codewordCount int, message *polynomial, generator *polynomial) []int {
+	message.scale(alphaTerm{alphaExp: 0, xExp: codewordCount})
+	remainingSteps := message.length()
+	for {
+		if remainingSteps <= 0 {
+			break
+		}
+		generator.scale(alphaTerm{alphaExp: message.terms[0].alphaExp, xExp: message.terms[0].xExp})
+
+		newTerms := make([]alphaTerm, message.length()-1)
+		for idx, messageTerm := range message.terms[1:] {
+			if idx < generator.length()-1 {
+				newTerms[idx] = messageTerm.sum(generator.terms[idx+1])
+			}
+			newTerms[idx] = messageTerm
+		}
+		message.terms = newTerms
+		remainingSteps -= 1
+	}
+
+	return message.getCoefficients()
+}
+
 func (list polynomial) multiply(other polynomial) polynomial {
 	newPoly := polynomial{
 		terms: make([]alphaTerm, 0, list.length()*other.length()),
@@ -129,6 +158,16 @@ func (list polynomial) multiply(other polynomial) polynomial {
 	}
 
 	return newPoly
+}
+
+func NewPolyFromCoeffList(coefficients []int) polynomial {
+	result := make([]alphaTerm, len(coefficients))
+	degree := len(coefficients) - 1
+	for idx, value := range coefficients {
+		result[idx] = alphaTerm{alphaExp: EXPONENT_TABLE[value], xExp: degree - idx}
+	}
+
+	return polynomial{terms: result}
 }
 
 func (list *polynomial) getCoefficients() []int {
