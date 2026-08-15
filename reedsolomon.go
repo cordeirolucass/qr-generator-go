@@ -1,8 +1,6 @@
 package main
 
-import (
-	"math"
-)
+import "sort"
 
 var exponentTable = map[int]int{
 	1: 0, 2: 1, 4: 2, 8: 3, 16: 4, 32: 5, 64: 6, 128: 7, 29: 8, 58: 9,
@@ -69,26 +67,51 @@ type polynomial struct {
 	terms []alphaTerm
 }
 
-type alphaTerm interface {
-	sum(alphaTerm) alphaTerm
-	getCoefficient() int
-}
-
 func (term alphaTerm) sum(other alphaTerm) alphaTerm {
 	if term.xExp != other.xExp {
 		panic("mismatch")
 	}
 
+	if term.alphaExp == -1 {
+		return other
+	}
+	if other.alphaExp == -1 {
+		return term
+	}
+	val1 := integerTable[term.alphaExp]
+	val2 := integerTable[other.alphaExp]
+	sumVal := val1 ^ val2
+
+	if sumVal == 0 {
+		return alphaTerm{
+			xExp:     term.xExp,
+			alphaExp: -1,
+		}
+	}
+	newAlphaExp := exponentTable[sumVal]
+
+	return alphaTerm{
+		xExp:     term.xExp,
+		alphaExp: newAlphaExp,
+	}
+
 }
+
 func (term alphaTerm) mult(other alphaTerm) alphaTerm {
 
-	newxExp = term.xExp + other.xExp
-	newAlphaExp := term.alphaExp + other.alphaExp
-	if newAlphaExp > 255 {
-		newAlphaExp = (newAlphaExp % 256) + math.Floor(newAlphaExp/256)
+	newXExp := term.xExp + other.xExp
+
+	if term.alphaExp == -1 || other.alphaExp == -1 {
+		return alphaTerm{
+			xExp:     newXExp,
+			alphaExp: -1,
+		}
 	}
+
+	newAlphaExp := (term.alphaExp + other.alphaExp) % 255
+
 	return alphaTerm{
-		xExp:     newxExp,
+		xExp:     newXExp,
 		alphaExp: newAlphaExp,
 	}
 }
@@ -97,25 +120,111 @@ func (poly polynomial) length() int {
 	return len(poly.terms)
 }
 
+func (poly polynomial) getCoefficients() []int {
+	result := make([]int, len(poly.terms))
+	for i, term := range poly.terms {
+		result[i] = integerTable[term.alphaExp]
+	}
+	return result
+}
+
 func (list polynomial) multiply(other polynomial) polynomial {
 	newPoly := polynomial{
-		terms: [list.length() * other.length()]alphaTerm{},
+		terms: make([]alphaTerm, list.length()*other.length()),
 	}
-	termCount = 0
-	for _, value := range list {
-		for _, otherValue := range other {
+	termCount := 0
+	for _, value := range list.terms {
+		for _, otherValue := range other.terms {
 			newPoly.terms[termCount] = value.mult(otherValue)
 			termCount++
 		}
 	}
+	return newPoly
 }
 
-func (poly polynomial) simplify() {
-	newList := make([]alphaTerm, len(poly.terms))
-	for i, term := range poly.terms {
-		if i == 0 {
+func (poly polynomial) simplify() polynomial {
+	groupByXExp := make(map[int]alphaTerm)
+	for _, term := range poly.terms {
+		existing, exists := groupByXExp[term.xExp]
+		if !exists {
+			groupByXExp[term.xExp] = term
+		} else {
+			groupByXExp[term.xExp] = existing.sum(term)
+		}
+	}
+	mapValues := make([]alphaTerm, 0, len(groupByXExp))
+	for _, value := range groupByXExp {
+		if value.alphaExp == -1 {
 			continue
 		}
-		term
+		mapValues = append(mapValues, value)
 	}
+	sort.Slice(mapValues, func(i, j int) bool {
+		return mapValues[i].xExp > mapValues[j].xExp
+	})
+	return polynomial{terms: mapValues}
+}
+
+func generatorPolynomial(n int) polynomial {
+	result := polynomial{
+		terms: []alphaTerm{
+			{xExp: 1, alphaExp: 0},
+			{xExp: 0, alphaExp: 0},
+		},
+	}
+	for i := 1; i < n; i++ {
+		nextBinomial := polynomial{
+			terms: []alphaTerm{
+				{xExp: 1, alphaExp: 0},
+				{xExp: 0, alphaExp: i},
+			},
+		}
+		result = result.multiply(nextBinomial)
+		result = result.simplify()
+	}
+	return result
+}
+
+func coeffToPoly(coefficients []int) polynomial {
+	newList := make([]alphaTerm, 0, len(coefficients))
+	for i := 0; i < len(coefficients); i++ {
+		if coefficients[i] == 0 {
+			newList = append(newList, alphaTerm{xExp: len(coefficients) - i - 1,
+				alphaExp: -1})
+			continue
+		}
+		newList = append(newList, alphaTerm{xExp: len(coefficients) - 1 - i,
+			alphaExp: exponentTable[coefficients[i]]})
+	}
+	return polynomial{terms: newList}
+}
+
+func polynomialDivision(message []int, n int) []int {
+	msgPoly := coeffToPoly(message)
+	genPoly := generatorPolynomial(n)
+	for i := range msgPoly.terms {
+		msgPoly.terms[i].xExp += n
+	}
+	for i := 0; i < n; i++ {
+		msgPoly.terms = append(msgPoly.terms, alphaTerm{
+			xExp:     n - i - 1,
+			alphaExp: -1,
+		})
+	}
+	steps := len(message)
+	for i := 0; i < steps; i++ {
+		leadTerm := msgPoly.terms[0]
+		if leadTerm.alphaExp != -1 {
+			factor := alphaTerm{
+				xExp:     leadTerm.xExp - genPoly.terms[0].xExp,
+				alphaExp: leadTerm.alphaExp,
+			}
+			for j, genTerm := range genPoly.terms {
+				scaledTerm := genTerm.mult(factor)
+				msgPoly.terms[j] = msgPoly.terms[j].sum(scaledTerm)
+			}
+		}
+		msgPoly.terms = msgPoly.terms[1:]
+	}
+	return msgPoly.getCoefficients()
 }

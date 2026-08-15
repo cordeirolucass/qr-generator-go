@@ -252,8 +252,8 @@ func encoder(data string) {
 	var i = 0
 	var j = 0
 
-	//terminator
-	for len(encodedString) < 152 {
+	//terminator: now goes to 128 bits (16 bytes)
+	for len(encodedString) < 128 {
 		if i >= 4 {
 			break
 		}
@@ -266,12 +266,32 @@ func encoder(data string) {
 		encodedString = encodedString + "0"
 	}
 
-	//fill capacity
-	for len(encodedString) < 152 {
+	//fill capacity (128 bits)
+	for len(encodedString) < 128 {
 		pad := []string{"11101100", "00010001"}
 		encodedString = encodedString + pad[j%2]
 		j++
 	}
+
+	//NEW: Reed-Solomon
+	//message to []int
+
+	message := make([]int, 16)
+	for k := 0; k < 16; k++ {
+		byteStr := encodedString[k*8 : (k+1)*8]
+		val := 0
+		for b := 0; b < 8; b++ {
+			val = val*2 + int(byteStr[b]-'0')
+		}
+		message[k] = val
+	}
+
+	ecBytes := polynomialDivision(message, 10)
+
+	for _, ecByte := range ecBytes {
+		encodedString += intToBinary(int(ecByte), 8)
+	}
+
 	k := 0
 	fmt.Println(a)
 	for value := range qrZigzag(&a) {
