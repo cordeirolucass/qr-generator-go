@@ -363,18 +363,15 @@ func reserveFormatInfo(size int) {
 
 func formatInfoBCH(data int) int {
 	shifted := data << 10
-	highestIndex := 0
-	temp := shifted
-	polynomialGenerator := 0b10100110111
-	for temp > 1 {
-		temp >>= 1
-		highestIndex++
+	for shifted >= (1 << 10) {
+		highestIndex := 0
+		for temp := shifted; temp > 1; temp >>= 1 {
+			highestIndex++
+		}
+		poly := 0b10100110111 << (highestIndex - 10)
+		shifted ^= poly
 	}
-	for polynomialGenerator < (1 << highestIndex) {
-		polynomialGenerator <<= 1
-	}
-	shifted ^= polynomialGenerator
-	return shifted
+	return (data << 10) | shifted
 }
 
 func WriteFormatInfo(ecLevel int, maskIndex int, size int) {
@@ -496,19 +493,23 @@ func calculateScore() int {
 }
 
 func drawMatrix() {
-
-	fmt.Println("-------------------------------------------")
-	for i := 0; i < 21; i++ {
-		for j := 0; j < 21; j++ {
-			if a[i][j] == 1 {
-				fmt.Printf("  ")
+	fmt.Println()
+	for i := -4; i < 25; i++ {
+		for j := -4; j < 25; j++ {
+			if i < 0 || i >= 21 || j < 0 || j >= 21 {
+				// Fundo Branco Sólido (Borda)
+				fmt.Print("\033[47m  \033[0m")
+			} else if a[i][j] == 1 {
+				// Fundo Preto Sólido (Módulo Escuro)
+				fmt.Print("\033[40m  \033[0m")
 			} else {
-				fmt.Printf("██")
+				// Fundo Branco Sólido (Módulo Claro)
+				fmt.Print("\033[47m  \033[0m")
 			}
 		}
-		fmt.Printf("\n")
+		fmt.Println()
 	}
-	fmt.Println("-------------------------------------------")
+	fmt.Println()
 }
 
 func main() {
@@ -521,7 +522,7 @@ func main() {
 	darkModule(21)
 	reserveFormatInfo(21)
 
-	encoder("ATLETICO MINEIRO")
+	encoder("x.com")
 	//zigzagPattern(21, encodedData)
 
 	bestMask := 0
